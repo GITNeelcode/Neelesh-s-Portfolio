@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Neelesh Paira — CSE Student, AI &amp; Software Explorer</title>
+    <meta
+      name="description"
+      content="Portfolio of Neelesh Paira, B.Tech CSE student at KIIT University exploring AI engineering, software development, and hackathons. View projects and connect."
+    />
+    <meta name="author" content="Neelesh Paira" />
+    <meta name="robots" content="index, follow" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/og-preview.jpg" />
+
+    <!-- OpenGraph social share card -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Neelesh Paira" />
+    <meta property="og:title" content="Neelesh Paira — CSE Student, AI & Software Explorer" />
+    <meta
+      property="og:description"
+      content="Portfolio of Neelesh Paira, B.Tech CSE student at KIIT University exploring AI engineering, software development, and hackathons. View projects and connect."
+    />
+    <meta property="og:image" content="/og-preview.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta
+      property="og:image:alt"
+      content="Dark obsidian and molten ember-orange geometric card representing Neelesh Paira's portfolio"
+    />
+
+    <!-- Link preview metadata for platforms that read summary_large_image -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Neelesh Paira — CSE Student, AI & Software Explorer" />
+    <meta
+      name="twitter:description"
+      content="Portfolio of Neelesh Paira, B.Tech CSE student at KIIT University exploring AI engineering, software development, and hackathons. View projects and connect."
+    />
+    <meta name="twitter:image" content="/og-preview.jpg" />
+
+    <meta name="theme-color" content="#F4ECE2" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0A0808" media="(prefers-color-scheme: dark)" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- Schema.org Person structured data -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "Person",
+        "name": "Neelesh Paira",
+        "jobTitle": "B.Tech Computer Science & Engineering Student",
+        "description": "Computer Science student at KIIT University exploring AI engineering, agentic workflows, automation, and full-stack software development.",
+        "email": "mailto:neeleshpaira@gmail.com",
+        "address": {
+          "@type": "PostalAddress",
+          "addressLocality": "Kolkata",
+          "addressRegion": "West Bengal",
+          "addressCountry": "IN"
+        },
+        "affiliation": {
+          "@type": "CollegeOrUniversity",
+          "name": "KIIT University, Bhubaneswar"
+        },
+        "alumniOf": {
+          "@type": "EducationalOrganization",
+          "name": "The Heritage School, Kolkata"
+        },
+        "sameAs": [
+          "https://github.com/GITNeelcode",
+          "https://www.linkedin.com/in/neelesh-paira-06209a426/",
+          "https://www.instagram.com/n.laarp/"
+        ]
+      }
+    </script>
+
+    <!-- Dynamic canonical & og:url plus flash-free theme boot -->
+    <script>
+      (function () {
+        var root = document.documentElement;
+        var saved = null;
+        try {
+          var raw = localStorage.getItem('neelesh_portfolio_theme_v1');
+          if (raw === 'light' || raw === 'dark') {
+            saved = raw;
+          }
+        } catch (e) {}
+
+        var prefersDark = false;
+        try {
+          prefersDark = Boolean(
+            window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+          );
+        } catch (e) {}
+
+        var useDark = saved ? saved === 'dark' : prefersDark;
+        root.classList.toggle('dark', useDark);
+
+        try {
+          var metas = document.querySelectorAll('meta[name="theme-color"]');
+          var color = useDark ? '#0A0808' : '#F4ECE2';
+          for (var i = 0; i < metas.length; i++) {
+            metas[i].setAttribute('content', color);
+          }
+          var url = window.location.origin + window.location.pathname;
+          var canonical = document.createElement('link');
+          canonical.rel = 'canonical';
+          canonical.href = url;
+          document.head.appendChild(canonical);
+          var ogUrl = document.createElement('meta');
+          ogUrl.setAttribute('property', 'og:url');
+          ogUrl.content = url;
+          document.head.appendChild(ogUrl);
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="bg-[#F4ECE2] text-[#0B0A0C] dark:bg-[#0A0808] dark:text-[#F0EFEF] antialiased selection:bg-[#E000A8] selection:text-white dark:selection:bg-[#F46E10] dark:selection:text-[#0A0808]">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

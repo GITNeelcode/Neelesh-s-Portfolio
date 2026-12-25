@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+
+# After deploying on Vercel, replace the line below with your real domain if you add a custom URL.
+Sitemap: /sitemap.xml
