@@ -59,6 +59,32 @@ const MediaLightbox = lazy(() =>
 const BOOKMARKS_KEY = 'neelesh_portfolio_saved_v1';
 const THEME_KEY = 'neelesh_portfolio_theme_v1';
 
+const NAV_LINKS: NavItem[] = [
+  { id: 'home', label: 'Home', href: '#top' },
+  { id: 'about', label: 'About', href: '#about' },
+  { id: 'work', label: 'Work', href: '#work' },
+  { id: 'process', label: 'Journey', href: '#process' },
+  { id: 'contact', label: 'Contact', href: '#contact' },
+];
+
+let themeSwitchRaf = 0;
+
+function applyThemeClassInstant(dark: boolean): void {
+  const root = document.documentElement;
+  if (root.classList.contains('dark') === dark) return;
+  root.classList.add('theme-switching');
+  root.classList.toggle('dark', dark);
+  // Flush the new palette synchronously while transitions are frozen (except toggle thumb)
+  void root.offsetHeight;
+  if (themeSwitchRaf) window.cancelAnimationFrame(themeSwitchRaf);
+  themeSwitchRaf = window.requestAnimationFrame(() => {
+    themeSwitchRaf = window.requestAnimationFrame(() => {
+      root.classList.remove('theme-switching');
+      themeSwitchRaf = 0;
+    });
+  });
+}
+
 // Asymmetric editorial 12-col staggered offsets for the 4 authentic entries
 const GALLERY_OFFSETS = [
   { gridClass: 'lg:col-span-8 lg:col-start-3', aspect: 'aspect-[16/10]', speed: 52 },
@@ -159,10 +185,12 @@ export default function App() {
     setReady(true);
   }, []);
 
-  // Initialize silky Lenis inertia smooth scrolling
+  // Initialize silky Lenis inertia smooth scrolling on desktop (phones use native 120Hz touch scroll)
   useEffect(() => {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduced) return;
+    const isTouchMobile =
+      window.matchMedia('(pointer: coarse)').matches && window.innerWidth < 1024;
+    if (reduced || isTouchMobile) return;
 
     const lenis = new Lenis({
       lerp: 0.068,
@@ -290,7 +318,7 @@ export default function App() {
 
   // Sync theme class on <html>, persist only manual overrides, update browser theme-color
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', isDark);
+    applyThemeClassInstant(isDark);
 
     if (themePreference === 'light' || themePreference === 'dark') {
       try {
@@ -305,6 +333,12 @@ export default function App() {
       meta.setAttribute('content', themeColor);
     });
   }, [isDark, themePreference]);
+
+  const handleToggleTheme = useCallback(() => {
+    const nextDark = !isDark;
+    applyThemeClassInstant(nextDark);
+    setThemePreference(nextDark ? 'dark' : 'light');
+  }, [isDark]);
 
   // Live IST clock
   useEffect(() => {
@@ -348,8 +382,9 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [activeProject, contactOpen, inboxOpen, lightbox]);
 
-  // Live pointer coordinate readout
+  // Live pointer coordinate readout (desktop fine pointers only)
   useEffect(() => {
+    if (!window.matchMedia('(pointer: fine)').matches) return;
     const onMove = (e: PointerEvent) => {
       if (e.pointerType !== 'mouse' || !coordsRef.current) return;
       const x = String(Math.max(0, Math.round(e.clientX))).padStart(4, '0');
@@ -373,6 +408,7 @@ export default function App() {
   useEffect(() => {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let rafId = 0;
+    let lastSpyAt = 0;
 
     const handleScroll = () => {
       if (rafId) return;
@@ -388,18 +424,19 @@ export default function App() {
           setOverWarp(false);
         }
 
+        const isNarrow = window.innerWidth < 768;
         if (!reduced && y < vh * 1.35) {
           const t = Math.min(Math.max(y / vh, 0), 1);
           const easeT = t * t * (3 - 2 * t);
 
           if (heroStageRef.current) {
-            const stageScale = 1 - easeT * 0.085;
-            const stageZ = -easeT * 120;
-            const stageRotX = easeT * -4.5;
-            const stageY = easeT * 42;
-            heroStageRef.current.style.transform = `perspective(1550px) translate3d(0, ${stageY.toFixed(
-              2
-            )}px, ${stageZ.toFixed(1)}px) rotateX(${stageRotX.toFixed(2)}deg) scale(${stageScale.toFixed(4)})`;
+            const stageScale = 1 - easeT * (isNarrow ? 0.04 : 0.085);
+            const stageY = easeT * (isNarrow ? 24 : 42);
+            heroStageRef.current.style.transform = isNarrow
+              ? `translate3d(0, ${stageY.toFixed(2)}px, 0) scale(${stageScale.toFixed(4)})`
+              : `perspective(1550px) translate3d(0, ${stageY.toFixed(2)}px, ${(-easeT * 120).toFixed(
+                  1
+                )}px) rotateX(${(easeT * -4.5).toFixed(2)}deg) scale(${stageScale.toFixed(4)})`;
           }
 
           if (heroVeilRef.current) {
@@ -407,17 +444,20 @@ export default function App() {
           }
 
           if (heroLeftRef.current) {
-            heroLeftRef.current.style.transform = `translate3d(0, ${(easeT * -88).toFixed(
+            heroLeftRef.current.style.transform = `translate3d(0, ${(easeT * (isNarrow ? -44 : -88)).toFixed(
               2
-            )}px, 0) scale(${(1 - easeT * 0.045).toFixed(4)})`;
+            )}px, 0) scale(${(1 - easeT * (isNarrow ? 0.02 : 0.045)).toFixed(4)})`;
             heroLeftRef.current.style.opacity = Math.max(0, 1 - t * 1.35).toFixed(3);
           }
 
           if (heroRightRef.current) {
             // Subtle dolly counter-parallax so the 3D robot feels suspended in real space
-            heroRightRef.current.style.transform = `translate3d(${(easeT * 26).toFixed(
-              2
-            )}px, ${(easeT * 48).toFixed(2)}px, 0) scale(${(1 + easeT * 0.065).toFixed(4)})`;
+            heroRightRef.current.style.transform = isNarrow
+              ? `translate3d(0, ${(easeT * 26).toFixed(2)}px, 0)`
+              : `translate3d(${(easeT * 26).toFixed(2)}px, ${(easeT * 48).toFixed(2)}px, 0) scale(${(
+                  1 +
+                  easeT * 0.065
+                ).toFixed(4)})`;
             heroRightRef.current.style.opacity = Math.max(0, 1 - Math.max(0, t - 0.15) * 1.28).toFixed(3);
           }
 
@@ -426,7 +466,7 @@ export default function App() {
             heroMetaRef.current.style.opacity = Math.max(0, 1 - t * 2.1).toFixed(3);
           }
 
-          if (heroGlowRef.current) {
+          if (heroGlowRef.current && !isNarrow) {
             heroGlowRef.current.style.transform = `translate3d(0, ${(easeT * 75).toFixed(
               2
             )}px, 0) scale(${(1 + easeT * 0.16).toFixed(4)})`;
@@ -434,21 +474,21 @@ export default function App() {
         }
 
         // Closing Contact section 3D Z-axis emergence right after the warp tunnel
-        if (!reduced && contactInnerRef.current) {
+        if (!reduced && !isNarrow && contactInnerRef.current) {
           const rect = contactInnerRef.current.getBoundingClientRect();
           const enter = Math.min(Math.max((vh - rect.top) / (vh * 0.88), 0), 1);
           const eased = 1 - Math.pow(1 - enter, 3);
           const inv = 1 - eased;
           const scale = 0.89 + eased * 0.11;
           const cy = inv * 52;
-          const cz = -inv * 110;
-          const rotX = inv * 6.5;
           contactInnerRef.current.style.transform = `perspective(1500px) translate3d(0, ${cy.toFixed(
             2
-          )}px, ${cz.toFixed(1)}px) rotateX(${rotX.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
+          )}px, ${(-inv * 110).toFixed(1)}px) rotateX(${(inv * 6.5).toFixed(2)}deg) scale(${scale.toFixed(4)})`;
         }
 
-        if (!navLockRef.current || Date.now() > navLockRef.current) {
+        const now = performance.now();
+        if ((!navLockRef.current || Date.now() > navLockRef.current) && (!isNarrow || now - lastSpyAt > 90)) {
+          lastSpyAt = now;
           const nearBottom =
             y > 120 && window.innerHeight + y >= document.documentElement.scrollHeight - 80;
           if (nearBottom) {
@@ -485,9 +525,12 @@ export default function App() {
     };
   }, []);
 
-  // Smooth spring follow loop for List view preview card
+  // Smooth spring follow loop for List view preview card (desktop fine pointers only, while hovering)
   useEffect(() => {
-    if (viewMode !== 'list') return;
+    if (viewMode !== 'list' || !hoveredListProject) return;
+    if (!window.matchMedia('(pointer: fine) and (hover: hover)').matches || window.innerWidth < 1024) {
+      return;
+    }
     let rafId = 0;
     const tick = () => {
       previewPos.current.x += (previewTarget.current.x - previewPos.current.x) * 0.14;
@@ -501,7 +544,7 @@ export default function App() {
     };
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [viewMode]);
+  }, [viewMode, hoveredListProject]);
 
   const filteredProjects = useMemo(() => {
     return projects.filter((project) => {
@@ -549,13 +592,11 @@ export default function App() {
     setMobileMenuOpen(false);
   };
 
-  const navLinks: NavItem[] = [
-    { id: 'home', label: 'Home', href: '#top' },
-    { id: 'about', label: 'About', href: '#about' },
-    { id: 'work', label: 'Work', href: '#work' },
-    { id: 'process', label: 'Journey', href: '#process' },
-    { id: 'contact', label: 'Contact', href: '#contact' },
-  ];
+  const navLinks = NAV_LINKS;
+
+  const handleOpenLightbox = useCallback((items: PhotoItem[], index: number) => {
+    setLightbox({ items, index });
+  }, []);
 
   const handleScrubTo = useCallback((top: number) => {
     if (lenisRef.current) {
@@ -573,7 +614,7 @@ export default function App() {
     }
   }, []);
 
-  const handleNavSelect = (item: NavItem) => {
+  const handleNavSelect = useCallback((item: NavItem) => {
     setActiveNavId(item.id);
     setMobileMenuOpen(false);
     navLockRef.current = Date.now() + 1400;
@@ -606,10 +647,10 @@ export default function App() {
         el.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
     }
-  };
+  }, []);
 
   return (
-    <div className="relative min-h-screen bg-[#0B0A0C] text-[#0B0A0C] transition-colors duration-300 dark:bg-[#050404] dark:text-[#F0EFEF]">
+    <div className="relative min-h-screen bg-[#0B0A0C] text-[#0B0A0C] dark:bg-[#050404] dark:text-[#F0EFEF]">
       <a
         href="#about"
         onClick={(e) => {
@@ -666,10 +707,7 @@ export default function App() {
           </div>
 
           <div className="pointer-events-auto flex items-center justify-self-end gap-2.5 shrink-0">
-            <ThemeToggle
-              isDark={isDark}
-              onToggle={() => setThemePreference(isDark ? 'light' : 'dark')}
-            />
+            <ThemeToggle isDark={isDark} onToggle={handleToggleTheme} />
 
             <Magnetic strength={0.16} className="hidden md:inline-block">
               <button
@@ -730,12 +768,12 @@ export default function App() {
 
       <main
         id="top"
-        className="relative z-20 overflow-clip rounded-b-[28px] bg-[#F4ECE2] shadow-[0_38px_100px_-18px_rgba(11,10,12,0.5)] transition-colors duration-300 dark:bg-[#0A0808] dark:shadow-[0_38px_100px_-18px_rgba(0,0,0,0.92)] md:rounded-b-[44px]"
+        className="relative z-20 overflow-clip rounded-b-[28px] bg-[#F4ECE2] shadow-[0_16px_36px_-10px_rgba(11,10,12,0.35)] dark:bg-[#0A0808] dark:shadow-[0_16px_36px_-10px_rgba(0,0,0,0.68)] md:rounded-b-[44px] md:shadow-[0_38px_100px_-18px_rgba(11,10,12,0.5)] md:dark:shadow-[0_38px_100px_-18px_rgba(0,0,0,0.92)]"
       >
         {/* Contained sticky ambient dot-lattice canvas that lifts off cleanly with the main sheet */}
         <div
           aria-hidden="true"
-          className="pointer-events-none sticky top-0 left-0 right-0 z-0 -mb-[100vh] h-screen overflow-hidden"
+          className="pointer-events-none sticky top-0 left-0 right-0 z-0 -mb-[100svh] h-[100svh] overflow-hidden"
         >
           <AmbientField isDark={isDark} contained paused={!ready} />
         </div>
@@ -746,7 +784,7 @@ export default function App() {
           <div
             ref={heroGlowRef}
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-0 hidden will-change-transform dark:block"
+            className="pointer-events-none absolute inset-0 z-0 hidden dark:block md:will-change-transform"
             style={{
               background:
                 'radial-gradient(58% 48% at 68% 66%, rgba(244, 110, 16, 0.24) 0%, rgba(224, 10, 10, 0.22) 34%, rgba(116, 2, 2, 0.34) 58%, rgba(10, 8, 8, 0) 80%), radial-gradient(46% 32% at 58% 98%, rgba(244, 110, 16, 0.20) 0%, rgba(224, 10, 10, 0.14) 42%, transparent 76%), radial-gradient(48% 40% at 14% 18%, rgba(116, 2, 2, 0.28) 0%, transparent 72%)',
@@ -757,7 +795,7 @@ export default function App() {
             ref={heroVeilRef}
             aria-hidden="true"
             style={{ opacity: 0 }}
-            className="pointer-events-none absolute inset-0 z-20 bg-[#0B0A0C]/45 transition-opacity duration-75 dark:bg-black/72"
+            className="pointer-events-none absolute inset-0 z-20 bg-[#0B0A0C]/45 dark:bg-black/72"
           />
           <section
             ref={heroStageRef}
@@ -883,7 +921,7 @@ export default function App() {
         <AboutSection
           projects={projects}
           onOpenProject={setActiveProject}
-          onOpenLightbox={(items, index) => setLightbox({ items, index })}
+          onOpenLightbox={handleOpenLightbox}
         />
 
         {/* Asymmetric 3D-Tilt & Parallax Projects + Explorations inside 3D Z-Axis Camera Stack */}
@@ -1104,7 +1142,7 @@ export default function App() {
 
         {/* Closing Contact Section with optical zoom-settle before Lift-Off Curtain Footer */}
         <section id="contact" className="relative z-10 scroll-mt-24 px-6 py-28 md:px-10 md:py-36 lg:px-14 xl:px-20 2xl:px-24">
-          <div ref={contactInnerRef} className="mx-auto max-w-[1840px] origin-bottom will-change-transform">
+          <div ref={contactInnerRef} className="mx-auto max-w-[1840px] origin-bottom md:will-change-transform">
             <h2 className="text-[clamp(2.6rem,6.8vw,7.8rem)] font-bold leading-[0.96] tracking-[-0.04em] text-[#0B0A0C] dark:text-[#F0EFEF]">
               <ScrollRevealText text="Always open to" staggerMs={60} />
               <br />

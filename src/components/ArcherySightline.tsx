@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { memo, useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import type { NavItem } from './LiquidNav';
 
 interface ArcherySightlineProps {
@@ -15,7 +15,12 @@ const TRACK_HEIGHT = 276;
  * a thin hairline progress rail with real section ticks and a draggable
  * archery arrow thumb that points down when scrolling down and flips up when scrolling up.
  */
-export function ArcherySightline({ items, activeId, onSelect, onScrub }: ArcherySightlineProps) {
+export const ArcherySightline = memo(function ArcherySightline({
+  items,
+  activeId,
+  onSelect,
+  onScrub,
+}: ArcherySightlineProps) {
   const railRef = useRef<HTMLDivElement | null>(null);
   const progressLineRef = useRef<HTMLDivElement | null>(null);
   const thumbRef = useRef<HTMLDivElement | null>(null);
@@ -155,6 +160,10 @@ export function ArcherySightline({ items, activeId, onSelect, onScrub }: Archery
     let needsTicks = false;
 
     const update = () => {
+      if (window.innerWidth < 1024) {
+        rafId = 0;
+        return;
+      }
       if (needsTicks) {
         needsTicks = false;
         computeTicks();
@@ -190,6 +199,7 @@ export function ArcherySightline({ items, activeId, onSelect, onScrub }: Archery
     };
 
     const schedule = (recomputeTicks = false) => {
+      if (window.innerWidth < 1024) return;
       if (recomputeTicks) needsTicks = true;
       if (!rafId) rafId = window.requestAnimationFrame(update);
     };
@@ -197,8 +207,10 @@ export function ArcherySightline({ items, activeId, onSelect, onScrub }: Archery
     const onResize = () => schedule(true);
     const onScroll = () => schedule(false);
 
-    computeTicks();
-    update();
+    if (window.innerWidth >= 1024) {
+      computeTicks();
+      update();
+    }
 
     const ro = new ResizeObserver(() => {
       schedule(true);
@@ -494,4 +506,4 @@ export function ArcherySightline({ items, activeId, onSelect, onScrub }: Archery
       />
     </aside>
   );
-}
+});

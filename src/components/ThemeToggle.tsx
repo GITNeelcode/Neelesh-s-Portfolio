@@ -33,6 +33,7 @@ export function ThemeToggle({ isDark, onToggle }: ThemeToggleProps) {
       />
 
       <span
+        data-theme-thumb=""
         className={`pointer-events-none absolute top-1 left-1 flex h-7 w-7 items-center justify-center rounded-full border transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
           isDark
             ? 'translate-x-[26px] border-white/25 bg-gradient-to-b from-[#2E1A16]/95 to-[#140C0B]/95 text-[#FF6B2B] shadow-[inset_0_1px_0_rgba(255,255,255,0.26),0_2px_6px_rgba(0,0,0,0.5)]'

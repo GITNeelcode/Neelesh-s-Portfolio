@@ -59,7 +59,12 @@ interface ProcessedSprite {
  * and Dark backgrounds, then applies 2x high-res supersampling, unsharp-mask sharpening,
  * and subtle metallic contrast/vibrance enhancement.
  */
-function processArmorSprite(frame: TurnaroundFrame): Promise<ProcessedSprite> {
+function detectCompactDevice(): boolean {
+  if (typeof window === 'undefined' || !window.matchMedia) return false;
+  return window.matchMedia('(max-width: 767px), (pointer: coarse)').matches;
+}
+
+function processArmorSprite(frame: TurnaroundFrame, compact: boolean): Promise<ProcessedSprite> {
   return new Promise((resolve) => {
     const img = new Image();
     img.decoding = 'async';
@@ -269,11 +274,10 @@ function processArmorSprite(frame: TurnaroundFrame): Promise<ProcessedSprite> {
           return;
         }
 
-        // Native stage resolution (540x740) keeps sprites crisper than source PNGs
-        // while cutting per-frame pixel processing & mask memory by more than 2x.
-        const OUT_W = 540;
-        const OUT_H = 740;
-        const TARGET_ARMOR_H = 670;
+        // Right-size output buffer: 540x740 on desktop, 320x438 on mobile phones (~2.85x fewer pixels)
+        const OUT_W = compact ? 320 : 540;
+        const OUT_H = compact ? 438 : 740;
+        const TARGET_ARMOR_H = compact ? 396 : 670;
 
         const cropW = maxX - minX + 1;
         const cropH = maxY - minY + 1;
@@ -281,12 +285,12 @@ function processArmorSprite(frame: TurnaroundFrame): Promise<ProcessedSprite> {
         const drawW = cropW * scale;
         const drawH = cropH * scale;
         const drawX = (OUT_W - drawW) / 2;
-        const drawY = (OUT_H - drawH) / 2 - 4;
+        const drawY = (OUT_H - drawH) / 2 - (compact ? 2 : 4);
 
         const out = document.createElement('canvas');
         out.width = OUT_W;
         out.height = OUT_H;
-        const octx = out.getContext('2d', { willReadFrequently: true });
+        const octx = out.getContext('2d', { willReadFrequently: !compact });
         if (!octx) {
           resolve({ id: frame.id, dataUrl: frame.src, core: frame.core });
           return;
@@ -295,72 +299,75 @@ function processArmorSprite(frame: TurnaroundFrame): Promise<ProcessedSprite> {
         octx.imageSmoothingQuality = 'high';
         octx.drawImage(work, minX, minY, cropW, cropH, drawX, drawY, drawW, drawH);
 
-        // Apply crisp luminance unsharp-mask sharpening + subtle metallic punch strictly on armor pixels
-        const hd = octx.getImageData(0, 0, OUT_W, OUT_H);
-        const px = hd.data;
-        const copy = new Uint8ClampedArray(px);
-        const amount = 0.85;
-        const contrast = 1.07;
-        const satBoost = 1.12;
+        // Apply crisp luminance unsharp-mask sharpening + subtle metallic punch strictly on desktop
+        // (mobile stays razor sharp natively while skipping ~1.6M interior pixel ops on phone CPUs)
+        if (!compact) {
+          const hd = octx.getImageData(0, 0, OUT_W, OUT_H);
+          const px = hd.data;
+          const copy = new Uint8ClampedArray(px);
+          const amount = 0.85;
+          const contrast = 1.07;
+          const satBoost = 1.12;
 
-        for (let y = 1; y < OUT_H - 1; y++) {
-          const row = y * OUT_W;
-          for (let x = 1; x < OUT_W - 1; x++) {
-            const p = row + x;
-            const i = p * 4;
-            const a = copy[i + 3];
-            if (a < 18) continue;
+          for (let y = 1; y < OUT_H - 1; y++) {
+            const row = y * OUT_W;
+            for (let x = 1; x < OUT_W - 1; x++) {
+              const p = row + x;
+              const i = p * 4;
+              const a = copy[i + 3];
+              if (a < 18) continue;
 
-            // Only sharpen interior pixels so silhouette edges stay silky smooth
-            const neighborsOpaque =
-              copy[(p - 1) * 4 + 3] > 180 &&
-              copy[(p + 1) * 4 + 3] > 180 &&
-              copy[(p - OUT_W) * 4 + 3] > 180 &&
-              copy[(p + OUT_W) * 4 + 3] > 180;
+              // Only sharpen interior pixels so silhouette edges stay silky smooth
+              const neighborsOpaque =
+                copy[(p - 1) * 4 + 3] > 180 &&
+                copy[(p + 1) * 4 + 3] > 180 &&
+                copy[(p - OUT_W) * 4 + 3] > 180 &&
+                copy[(p + OUT_W) * 4 + 3] > 180;
 
-            let r = copy[i];
-            let g = copy[i + 1];
-            let b = copy[i + 2];
+              let r = copy[i];
+              let g = copy[i + 1];
+              let b = copy[i + 2];
 
-            if (neighborsOpaque) {
-              const lapR =
-                r * 4 - copy[(p - 1) * 4] - copy[(p + 1) * 4] - copy[(p - OUT_W) * 4] - copy[(p + OUT_W) * 4];
-              const lapG =
-                g * 4 -
-                copy[(p - 1) * 4 + 1] -
-                copy[(p + 1) * 4 + 1] -
-                copy[(p - OUT_W) * 4 + 1] -
-                copy[(p + OUT_W) * 4 + 1];
-              const lapB =
-                b * 4 -
-                copy[(p - 1) * 4 + 2] -
-                copy[(p + 1) * 4 + 2] -
-                copy[(p - OUT_W) * 4 + 2] -
-                copy[(p + OUT_W) * 4 + 2];
+              if (neighborsOpaque) {
+                const lapR =
+                  r * 4 - copy[(p - 1) * 4] - copy[(p + 1) * 4] - copy[(p - OUT_W) * 4] - copy[(p + OUT_W) * 4];
+                const lapG =
+                  g * 4 -
+                  copy[(p - 1) * 4 + 1] -
+                  copy[(p + 1) * 4 + 1] -
+                  copy[(p - OUT_W) * 4 + 1] -
+                  copy[(p + OUT_W) * 4 + 1];
+                const lapB =
+                  b * 4 -
+                  copy[(p - 1) * 4 + 2] -
+                  copy[(p + 1) * 4 + 2] -
+                  copy[(p - OUT_W) * 4 + 2] -
+                  copy[(p + OUT_W) * 4 + 2];
 
-              // Soft luminance-guided sharpening to keep micro-seams crisp with zero noise halos
-              const lumLap = lapR * 0.299 + lapG * 0.587 + lapB * 0.114;
-              const sharp = Math.max(-28, Math.min(28, lumLap * amount * 0.45));
-              r += sharp;
-              g += sharp;
-              b += sharp;
+                // Soft luminance-guided sharpening to keep micro-seams crisp with zero noise halos
+                const lumLap = lapR * 0.299 + lapG * 0.587 + lapB * 0.114;
+                const sharp = Math.max(-28, Math.min(28, lumLap * amount * 0.45));
+                r += sharp;
+                g += sharp;
+                b += sharp;
+              }
+
+              // Subtle photographic S-curve contrast + candy-crimson / gold vibrance lift
+              r = (r - 128) * contrast + 128;
+              g = (g - 128) * contrast + 128;
+              b = (b - 128) * contrast + 128;
+              const lum = r * 0.299 + g * 0.587 + b * 0.114;
+              r = lum + (r - lum) * satBoost;
+              g = lum + (g - lum) * satBoost;
+              b = lum + (b - lum) * satBoost;
+
+              px[i] = r < 0 ? 0 : r > 255 ? 255 : r;
+              px[i + 1] = g < 0 ? 0 : g > 255 ? 255 : g;
+              px[i + 2] = b < 0 ? 0 : b > 255 ? 255 : b;
             }
-
-            // Subtle photographic S-curve contrast + candy-crimson / gold vibrance lift
-            r = (r - 128) * contrast + 128;
-            g = (g - 128) * contrast + 128;
-            b = (b - 128) * contrast + 128;
-            const lum = r * 0.299 + g * 0.587 + b * 0.114;
-            r = lum + (r - lum) * satBoost;
-            g = lum + (g - lum) * satBoost;
-            b = lum + (b - lum) * satBoost;
-
-            px[i] = r < 0 ? 0 : r > 255 ? 255 : r;
-            px[i + 1] = g < 0 ? 0 : g > 255 ? 255 : g;
-            px[i + 2] = b < 0 ? 0 : b > 255 ? 255 : b;
           }
+          octx.putImageData(hd, 0, 0);
         }
-        octx.putImageData(hd, 0, 0);
 
         let mappedCore: ProcessedSprite['core'] = undefined;
         if (frame.core) {
@@ -488,6 +495,7 @@ export function HeroMannequin3D({ isDark, ready }: HeroMannequin3DProps) {
   const diagFrontRef = useRef<HTMLDivElement | null>(null);
   const shadowRef = useRef<HTMLDivElement | null>(null);
 
+  const [compactMode] = useState<boolean>(() => detectCompactDevice());
   const [sprites, setSprites] = useState<Partial<Record<TurnaroundFrame['id'], ProcessedSprite>>>(
     {}
   );
@@ -516,17 +524,19 @@ export function HeroMannequin3D({ isDark, ready }: HeroMannequin3DProps) {
   });
   const activeIdxRef = useRef(0);
 
-  // Process all 4 uploaded reference angles sequentially with event-loop yields
-  // so the preloader stays locked at 60fps with zero main-thread stalls.
+  // Process armor frames sequentially with yields so the preloader stays buttery smooth.
+  // On mobile phones, process ONLY the visible Front frame immediately so opening is ~4x faster,
+  // then process Right/Back/Left quietly in the background after the preloader finishes.
   useEffect(() => {
     let cancelled = false;
     const createdUrls: string[] = [];
+    const framesToRun = compactMode ? [TURNAROUND_FRAMES[0]] : TURNAROUND_FRAMES;
 
     const run = async () => {
       const map: Partial<Record<TurnaroundFrame['id'], ProcessedSprite>> = {};
-      for (const frame of TURNAROUND_FRAMES) {
+      for (const frame of framesToRun) {
         if (cancelled) break;
-        const res = await processArmorSprite(frame);
+        const res = await processArmorSprite(frame, compactMode);
         if (res.objectUrl) {
           if (cancelled) {
             URL.revokeObjectURL(res.objectUrl);
@@ -536,10 +546,10 @@ export function HeroMannequin3D({ isDark, ready }: HeroMannequin3DProps) {
         }
         map[res.id] = res;
         // Yield a macrotask between frames so the preloader animation never drops frames
-        await new Promise((r) => window.setTimeout(r, 16));
+        await new Promise((r) => window.setTimeout(r, compactMode ? 24 : 16));
       }
       if (!cancelled) {
-        setSprites(map);
+        setSprites((prev) => ({ ...prev, ...map }));
       }
     };
 
@@ -551,11 +561,51 @@ export function HeroMannequin3D({ isDark, ready }: HeroMannequin3DProps) {
         URL.revokeObjectURL(url);
       }
     };
-  }, []);
+  }, [compactMode]);
+
+  // On mobile, lazily process the remaining 3 turnaround angles only after the hero is open
+  useEffect(() => {
+    if (!compactMode || !ready) return;
+    let cancelled = false;
+    const createdUrls: string[] = [];
+    const remaining = TURNAROUND_FRAMES.slice(1);
+
+    const runRest = async () => {
+      await new Promise((r) => window.setTimeout(r, 220));
+      for (const frame of remaining) {
+        if (cancelled) break;
+        const res = await processArmorSprite(frame, true);
+        if (res.objectUrl) {
+          if (cancelled) {
+            URL.revokeObjectURL(res.objectUrl);
+            break;
+          }
+          createdUrls.push(res.objectUrl);
+        }
+        if (!cancelled) {
+          setSprites((prev) => ({ ...prev, [res.id]: res }));
+        }
+        await new Promise((r) => window.setTimeout(r, 90));
+      }
+    };
+
+    void runRest();
+
+    return () => {
+      cancelled = true;
+      for (const url of createdUrls) {
+        URL.revokeObjectURL(url);
+      }
+    };
+  }, [compactMode, ready]);
 
   const readyRef = useRef(ready);
+  const startLoopRef = useRef<(() => void) | null>(null);
   useEffect(() => {
     readyRef.current = ready;
+    if (ready) {
+      startLoopRef.current?.();
+    }
   }, [ready]);
 
   // Silky 60fps volumetric tilt, idle breathing/yaw sway, cursor specular lighting,
@@ -565,8 +615,10 @@ export function HeroMannequin3D({ isDark, ready }: HeroMannequin3DProps) {
     let rafId = 0;
     let lastTime = performance.now();
     let elapsed = 0;
+    let inView = true;
 
     const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return;
       pointerTargetRef.current.x = Math.max(
         -1,
         Math.min(1, (e.clientX / (window.innerWidth || 1) - 0.5) * 2)
@@ -578,69 +630,75 @@ export function HeroMannequin3D({ isDark, ready }: HeroMannequin3DProps) {
     };
 
     const tick = (now: number) => {
+      const vh = window.innerHeight || 1;
+      if (!readyRef.current || document.hidden || !inView || window.scrollY > vh * 1.25) {
+        rafId = 0;
+        return;
+      }
+
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) * 0.001));
       lastTime = now;
-      const vh = window.innerHeight || 1;
-      const offscreen = !readyRef.current || document.hidden || window.scrollY > vh * 1.15;
+      if (!reduced) elapsed += dt;
 
-      if (!offscreen) {
-        if (!reduced) elapsed += dt;
-        const kPtr = 1 - Math.exp(-dt * 5.0);
-        pointerSmoothRef.current.x +=
-          (pointerTargetRef.current.x - pointerSmoothRef.current.x) * kPtr;
-        pointerSmoothRef.current.y +=
-          (pointerTargetRef.current.y - pointerSmoothRef.current.y) * kPtr;
+      const kPtr = 1 - Math.exp(-dt * 5.0);
+      pointerSmoothRef.current.x +=
+        (pointerTargetRef.current.x - pointerSmoothRef.current.x) * kPtr;
+      pointerSmoothRef.current.y +=
+        (pointerTargetRef.current.y - pointerSmoothRef.current.y) * kPtr;
 
-        // Critically damped turntable spring when settling / button-spinning;
-        // crisp direct tracking while dragging so the suit feels locked to your hand.
-        if (dragStateRef.current.active) {
-          const prevYaw = yawSmoothRef.current;
-          const kDrag = 1 - Math.exp(-dt * 22);
-          yawSmoothRef.current += (yawTargetRef.current - yawSmoothRef.current) * kDrag;
-          yawVelRef.current = (yawSmoothRef.current - prevYaw) / dt;
-        } else {
-          const omega = 5.2;
-          const zeta = 0.96;
-          const error = yawTargetRef.current - yawSmoothRef.current;
-          const accel = omega * omega * error - 2 * zeta * omega * yawVelRef.current;
-          yawVelRef.current += accel * dt;
-          yawSmoothRef.current += yawVelRef.current * dt;
-          if (Math.abs(error) < 0.04 && Math.abs(yawVelRef.current) < 0.2) {
-            yawSmoothRef.current = yawTargetRef.current;
-            yawVelRef.current = 0;
-          }
+      // Critically damped turntable spring when settling / button-spinning;
+      // crisp direct tracking while dragging so the suit feels locked to your hand.
+      if (dragStateRef.current.active) {
+        const prevYaw = yawSmoothRef.current;
+        const kDrag = 1 - Math.exp(-dt * 22);
+        yawSmoothRef.current += (yawTargetRef.current - yawSmoothRef.current) * kDrag;
+        yawVelRef.current = (yawSmoothRef.current - prevYaw) / dt;
+      } else {
+        const omega = 5.2;
+        const zeta = 0.96;
+        const error = yawTargetRef.current - yawSmoothRef.current;
+        const accel = omega * omega * error - 2 * zeta * omega * yawVelRef.current;
+        yawVelRef.current += accel * dt;
+        yawSmoothRef.current += yawVelRef.current * dt;
+        if (Math.abs(error) < 0.04 && Math.abs(yawVelRef.current) < 0.2) {
+          yawSmoothRef.current = yawTargetRef.current;
+          yawVelRef.current = 0;
         }
+      }
 
-        const px = pointerSmoothRef.current.x;
-        const py = pointerSmoothRef.current.y;
-        const normYaw = wrapAngle360(yawSmoothRef.current);
-        const speedDeg = Math.abs(yawVelRef.current);
-        const scrollRatio = Math.min(window.scrollY / vh, 1);
+      const px = pointerSmoothRef.current.x;
+      const py = pointerSmoothRef.current.y;
+      const normYaw = wrapAngle360(yawSmoothRef.current);
+      const speedDeg = Math.abs(yawVelRef.current);
+      const scrollRatio = Math.min(window.scrollY / vh, 1);
 
-        // Living idle levitation, subtle breathing pitch & hero yaw sway when settled
-        const turnQuiet = Math.max(0, 1 - speedDeg / 45);
-        const floatY = reduced ? 0 : Math.sin(elapsed * 1.4) * 9;
-        const idleYaw =
-          reduced || dragStateRef.current.active ? 0 : Math.sin(elapsed * 0.58) * 5.2 * turnQuiet;
-        const idlePitch = reduced ? 0 : Math.cos(elapsed * 1.1) * 1.25;
-        const breathe = reduced ? 1 : 0.94 + Math.sin(elapsed * 2.6) * 0.08;
+      // Living idle levitation, subtle breathing pitch & hero yaw sway when settled
+      const turnQuiet = Math.max(0, 1 - speedDeg / 45);
+      const floatY = reduced ? 0 : Math.sin(elapsed * 1.4) * (compactMode ? 6 : 9);
+      const idleYaw =
+        reduced || dragStateRef.current.active
+          ? 0
+          : Math.sin(elapsed * 0.58) * (compactMode ? 3.5 : 5.2) * turnQuiet;
+      const idlePitch = reduced ? 0 : Math.cos(elapsed * 1.1) * 1.25;
+      const breathe = reduced ? 1 : 0.94 + Math.sin(elapsed * 2.6) * 0.08;
 
-        const tiltY = px * 14 + idleYaw;
-        const tiltX = py * 8.5 + idlePitch;
+      const tiltY = px * 14 + idleYaw;
+      const tiltX = py * 8.5 + idlePitch;
 
-        if (rigRef.current) {
-          rigRef.current.style.transform = `translate3d(0, ${(
-            floatY -
-            scrollRatio * 28
-          ).toFixed(2)}px, 0) rotateX(${tiltX.toFixed(2)}deg) rotateY(${tiltY.toFixed(2)}deg)`;
-        }
+      if (rigRef.current) {
+        rigRef.current.style.transform = `translate3d(0, ${(
+          floatY -
+          scrollRatio * 28
+        ).toFixed(2)}px, 0) rotateX(${tiltX.toFixed(2)}deg) rotateY(${tiltY.toFixed(2)}deg)`;
+      }
 
-        // Pure horizontal whip-pan motion blur scaled strictly to angular velocity
-        const blurX = reduced ? 0 : Math.min(3.4, Math.max(0, speedDeg - 16) * 0.0085);
-        const useBlur = blurX > 0.07;
-        if (useBlur && blurNodeRef.current) {
-          blurNodeRef.current.setAttribute('stdDeviation', `${blurX.toFixed(2)} 0`);
-        }
+      // Pure horizontal whip-pan motion blur scaled strictly to angular velocity (desktop only)
+      const blurX =
+        reduced || compactMode ? 0 : Math.min(3.4, Math.max(0, speedDeg - 16) * 0.0085);
+      const useBlur = blurX > 0.07;
+      if (useBlur && blurNodeRef.current) {
+        blurNodeRef.current.setAttribute('stdDeviation', `${blurX.toFixed(2)} 0`);
+      }
 
         // Sector-based 100%-solid 3D turntable rotation:
         // Adjacent views rotate together along a unified cylindrical arc with zero opacity dip.
@@ -814,40 +872,83 @@ export function HeroMannequin3D({ isDark, ready }: HeroMannequin3DProps) {
           )}deg)`;
         }
 
-        // True 3D orbiting micro-motes sweeping behind and in front of the figure
-        for (let m = 0; m < ORBIT_MOTES.length; m++) {
-          const el = moteRefs.current[m];
-          if (!el) continue;
-          const cfg = ORBIT_MOTES[m];
-          const angle = cfg.phase + elapsed * cfg.speed + normYaw * 0.012;
-          const cosA = Math.cos(angle);
-          const sinA = Math.sin(angle);
-          const xPct = 50 + cosA * cfg.radiusX;
-          const yPct = cfg.baseY + Math.sin(elapsed * 1.6 + cfg.phase) * cfg.bobAmp;
-          const zPx = sinA * cfg.radiusZ;
-          const depthScale = 0.65 + ((sinA + 1) / 2) * 0.72;
-          const depthOpacity = 0.26 + ((sinA + 1) / 2) * 0.68;
+        // True 3D orbiting micro-motes animated strictly via GPU transforms (zero layout thrash)
+        if (!compactMode) {
+          const stageW = stageRef.current?.clientWidth || 440;
+          const stageH = stageRef.current?.clientHeight || 600;
+          for (let m = 0; m < ORBIT_MOTES.length; m++) {
+            const el = moteRefs.current[m];
+            if (!el) continue;
+            const cfg = ORBIT_MOTES[m];
+            const angle = cfg.phase + elapsed * cfg.speed + normYaw * 0.012;
+            const cosA = Math.cos(angle);
+            const sinA = Math.sin(angle);
+            const xPx = (0.5 + (cosA * cfg.radiusX) / 100) * stageW;
+            const yPx =
+              ((cfg.baseY + Math.sin(elapsed * 1.6 + cfg.phase) * cfg.bobAmp) / 100) * stageH;
+            const zPx = sinA * cfg.radiusZ;
+            const depthScale = 0.65 + ((sinA + 1) / 2) * 0.72;
+            const depthOpacity = 0.26 + ((sinA + 1) / 2) * 0.68;
 
-          el.style.left = `${xPct.toFixed(2)}%`;
-          el.style.top = `${yPct.toFixed(2)}%`;
-          el.style.transform = `translate(-50%, -50%) translateZ(${zPx.toFixed(
-            1
-          )}px) scale(${depthScale.toFixed(3)})`;
-          el.style.opacity = depthOpacity.toFixed(3);
+            el.style.transform = `translate3d(${xPx.toFixed(1)}px, ${yPx.toFixed(
+              1
+            )}px, ${zPx.toFixed(1)}px) translate(-50%, -50%) scale(${depthScale.toFixed(3)})`;
+            el.style.opacity = depthOpacity.toFixed(3);
+          }
         }
-      }
 
       rafId = window.requestAnimationFrame(tick);
     };
 
-    window.addEventListener('pointermove', onPointerMove, { passive: true });
-    rafId = window.requestAnimationFrame(tick);
+    const startLoop = () => {
+      if (!rafId && readyRef.current && !document.hidden && inView) {
+        lastTime = performance.now();
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
+    startLoopRef.current = startLoop;
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        if (rafId) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      } else {
+        startLoop();
+      }
+    };
+
+    const stage = stageRef.current;
+    const io = new IntersectionObserver(
+      (entries) => {
+        inView = entries[0]?.isIntersecting ?? false;
+        if (inView) {
+          startLoop();
+        }
+      },
+      { threshold: 0 }
+    );
+    if (stage) io.observe(stage);
+
+    if (!compactMode) {
+      window.addEventListener('pointermove', onPointerMove, { passive: true });
+    }
+    window.addEventListener('scroll', startLoop, { passive: true });
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    startLoop();
 
     return () => {
-      window.removeEventListener('pointermove', onPointerMove);
+      startLoopRef.current = null;
+      io.disconnect();
+      if (!compactMode) {
+        window.removeEventListener('pointermove', onPointerMove);
+      }
+      window.removeEventListener('scroll', startLoop);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       window.cancelAnimationFrame(rafId);
     };
-  }, [blurFilterId]);
+  }, [blurFilterId, compactMode]);
 
   // Drag anywhere on the suit to scrub seamlessly or flick-spin with real turntable inertia
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -905,7 +1006,9 @@ export function HeroMannequin3D({ isDark, ready }: HeroMannequin3DProps) {
     yawTargetRef.current = cur + delta;
   };
 
-  const allReady = TURNAROUND_FRAMES.every((f) => Boolean(sprites[f.id]));
+  const allReady = compactMode
+    ? Boolean(sprites.front)
+    : TURNAROUND_FRAMES.every((f) => Boolean(sprites[f.id]));
 
   return (
     <div
@@ -914,14 +1017,16 @@ export function HeroMannequin3D({ isDark, ready }: HeroMannequin3DProps) {
         ready && allReady ? 'opacity-100' : 'opacity-0'
       }`}
     >
-      {/* Hidden directional horizontal motion-blur filter driven live by spin velocity */}
-      <svg aria-hidden="true" width="0" height="0" className="pointer-events-none absolute">
-        <defs>
-          <filter id={blurFilterId} x="-18%" y="-4%" width="136%" height="108%">
-            <feGaussianBlur ref={blurNodeRef} in="SourceGraphic" stdDeviation="0 0" />
-          </filter>
-        </defs>
-      </svg>
+      {/* Hidden directional horizontal motion-blur filter driven live by spin velocity (desktop only) */}
+      {!compactMode && (
+        <svg aria-hidden="true" width="0" height="0" className="pointer-events-none absolute">
+          <defs>
+            <filter id={blurFilterId} x="-18%" y="-4%" width="136%" height="108%">
+              <feGaussianBlur ref={blurNodeRef} in="SourceGraphic" stdDeviation="0 0" />
+            </filter>
+          </defs>
+        </svg>
+      )}
 
       {/* Interactive 3D perspective turnaround stage */}
       <div
@@ -939,16 +1044,22 @@ export function HeroMannequin3D({ isDark, ready }: HeroMannequin3DProps) {
         {/* Layered atmospheric rim backlight grounding the armor against Light & Dark modes */}
         <div
           aria-hidden="true"
-          className={`pointer-events-none absolute inset-[8%] rounded-full blur-[72px] transition-colors duration-500 ${
-            isDark ? 'bg-[#38DCFF]/14' : 'bg-[#E000A8]/11'
+          className={`pointer-events-none absolute inset-[8%] rounded-full transition-colors duration-500 ${
+            compactMode
+              ? isDark
+                ? 'bg-[radial-gradient(circle,rgba(56,220,255,0.18)_0%,rgba(56,220,255,0)_70%)]'
+                : 'bg-[radial-gradient(circle,rgba(224,0,168,0.14)_0%,rgba(224,0,168,0)_70%)]'
+              : `blur-[72px] ${isDark ? 'bg-[#38DCFF]/14' : 'bg-[#E000A8]/11'}`
           }`}
         />
-        <div
-          aria-hidden="true"
-          className={`pointer-events-none absolute inset-x-[18%] top-[14%] h-[34%] rounded-full blur-[46px] transition-colors duration-500 ${
-            isDark ? 'bg-[#F46E10]/14' : 'bg-[#38DCFF]/12'
-          }`}
-        />
+        {!compactMode && (
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-x-[18%] top-[14%] h-[34%] rounded-full blur-[46px] transition-colors duration-500 ${
+              isDark ? 'bg-[#F46E10]/14' : 'bg-[#38DCFF]/12'
+            }`}
+          />
+        )}
 
         {/* Grounded dual-altitude holographic turntable base beneath the hovering boots */}
         <div
@@ -959,18 +1070,24 @@ export function HeroMannequin3D({ isDark, ready }: HeroMannequin3DProps) {
           {/* Dynamic cast shadow synced to cursor light and hover altitude */}
           <div
             ref={shadowRef}
-            className={`absolute h-20 w-[62%] rounded-full blur-2xl will-change-transform ${
-              isDark ? 'bg-[#000000]/75' : 'bg-[#0B0A0C]/22'
+            className={`absolute h-20 w-[62%] rounded-full will-change-transform ${
+              compactMode
+                ? isDark
+                  ? 'bg-[radial-gradient(circle,rgba(0,0,0,0.68)_0%,rgba(0,0,0,0)_72%)]'
+                  : 'bg-[radial-gradient(circle,rgba(11,10,12,0.22)_0%,rgba(11,10,12,0)_72%)]'
+                : `blur-2xl ${isDark ? 'bg-[#000000]/75' : 'bg-[#0B0A0C]/22'}`
             }`}
             style={{ transform: 'rotateX(75deg)' }}
           />
           {/* Subtle cyan/orchid repulsor wash onto the pedestal */}
-          <div
-            className={`absolute h-16 w-[46%] rounded-full blur-xl ${
-              isDark ? 'bg-[#38DCFF]/22' : 'bg-[#E000A8]/14'
-            }`}
-            style={{ transform: 'rotateX(75deg)' }}
-          />
+          {!compactMode && (
+            <div
+              className={`absolute h-16 w-[46%] rounded-full blur-xl ${
+                isDark ? 'bg-[#38DCFF]/22' : 'bg-[#E000A8]/14'
+              }`}
+              style={{ transform: 'rotateX(75deg)' }}
+            />
+          )}
           <div
             ref={ringOuterRef}
             className={`h-56 w-56 rounded-full border border-dashed sm:h-64 sm:w-64 will-change-transform ${
@@ -1063,27 +1180,30 @@ export function HeroMannequin3D({ isDark, ready }: HeroMannequin3DProps) {
             </div>
           </div>
 
-          {/* True 3D orbiting energy motes sweeping behind (z < 0) and ahead (z > 0) of armor */}
-          {ORBIT_MOTES.map((mote, m) => (
-            <span
-              key={m}
-              ref={(el) => {
-                moteRefs.current[m] = el;
-              }}
-              aria-hidden="true"
-              style={{
-                width: `${mote.size}px`,
-                height: `${mote.size}px`,
-              }}
-              className={`pointer-events-none absolute rounded-full will-change-transform ${
-                mote.tone === 'cyan'
-                  ? 'bg-[#7CEBFF] shadow-[0_0_10px_rgba(56,220,255,0.9)]'
-                  : isDark
-                    ? 'bg-[#FF8547] shadow-[0_0_10px_rgba(244,110,16,0.9)]'
-                    : 'bg-[#E000A8] shadow-[0_0_8px_rgba(224,0,168,0.65)]'
-              }`}
-            />
-          ))}
+          {/* True 3D orbiting energy motes sweeping behind (z < 0) and ahead (z > 0) of armor (desktop) */}
+          {!compactMode &&
+            ORBIT_MOTES.map((mote, m) => (
+              <span
+                key={m}
+                ref={(el) => {
+                  moteRefs.current[m] = el;
+                }}
+                aria-hidden="true"
+                style={{
+                  left: 0,
+                  top: 0,
+                  width: `${mote.size}px`,
+                  height: `${mote.size}px`,
+                }}
+                className={`pointer-events-none absolute rounded-full will-change-transform ${
+                  mote.tone === 'cyan'
+                    ? 'bg-[#7CEBFF] shadow-[0_0_10px_rgba(56,220,255,0.9)]'
+                    : isDark
+                      ? 'bg-[#FF8547] shadow-[0_0_10px_rgba(244,110,16,0.9)]'
+                      : 'bg-[#E000A8] shadow-[0_0_8px_rgba(224,0,168,0.65)]'
+                }`}
+              />
+            ))}
 
           {/* All 4 real cutout turnaround angles with extruded 3D thickness & dynamic lighting */}
           {TURNAROUND_FRAMES.map((frame, i) => {
@@ -1116,8 +1236,8 @@ export function HeroMannequin3D({ isDark, ready }: HeroMannequin3DProps) {
                 }}
                 className="pointer-events-none absolute inset-0 will-change-[transform,opacity]"
               >
-                {/* Volumetric rear depth extrusion slices revealing solid thickness on tilt/spin */}
-                {sprite && (
+                {/* Volumetric rear depth extrusion slices revealing solid thickness on desktop tilt/spin */}
+                {sprite && !compactMode && (
                   <div
                     ref={(el) => {
                       sliceGroupRefs.current[i] = el;
@@ -1142,7 +1262,7 @@ export function HeroMannequin3D({ isDark, ready }: HeroMannequin3DProps) {
                   </div>
                 )}
 
-                {/* Razor-sharp hero front face + isolated specular sheen & Fresnel rim */}
+                {/* Razor-sharp hero front face + desktop specular sheen & Fresnel rim */}
                 {sprite && (
                   <div
                     ref={(el) => {
@@ -1156,35 +1276,41 @@ export function HeroMannequin3D({ isDark, ready }: HeroMannequin3DProps) {
                       alt={`Iron Man armor — ${frame.label} view`}
                       draggable={false}
                       className={`h-full w-full object-contain ${
-                        isDark
-                          ? 'drop-shadow-[0_18px_36px_rgba(0,0,0,0.72)]'
-                          : 'drop-shadow-[0_24px_34px_rgba(11,10,12,0.24)]'
+                        compactMode
+                          ? ''
+                          : isDark
+                            ? 'drop-shadow-[0_18px_36px_rgba(0,0,0,0.72)]'
+                            : 'drop-shadow-[0_24px_34px_rgba(11,10,12,0.24)]'
                       }`}
                     />
-                    <div
-                      ref={(el) => {
-                        sheenRefs.current[i] = el;
-                      }}
-                      aria-hidden="true"
-                      style={maskStyle}
-                      className="pointer-events-none absolute inset-0 mix-blend-screen"
-                    />
-                    <div
-                      ref={(el) => {
-                        rimRefs.current[i] = el;
-                      }}
-                      aria-hidden="true"
-                      style={{
-                        ...maskStyle,
-                        opacity: 0.3,
-                      }}
-                      className="pointer-events-none absolute inset-0 mix-blend-screen"
-                    />
+                    {!compactMode && (
+                      <>
+                        <div
+                          ref={(el) => {
+                            sheenRefs.current[i] = el;
+                          }}
+                          aria-hidden="true"
+                          style={maskStyle}
+                          className="pointer-events-none absolute inset-0 mix-blend-screen"
+                        />
+                        <div
+                          ref={(el) => {
+                            rimRefs.current[i] = el;
+                          }}
+                          aria-hidden="true"
+                          style={{
+                            ...maskStyle,
+                            opacity: 0.3,
+                          }}
+                          className="pointer-events-none absolute inset-0 mix-blend-screen"
+                        />
+                      </>
+                    )}
                   </div>
                 )}
 
                 {/* Parallax-popped breathing cyan Arc Reactor / Back Thruster core pulse */}
-                {core && (
+                {sprite && core && (
                   <span
                     ref={(el) => {
                       coreRefs.current[i] = el;

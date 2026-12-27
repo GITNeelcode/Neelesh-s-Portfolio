@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 
 interface WarpStreak {
   angle: number;
@@ -124,7 +124,9 @@ interface PinnedStatementProps {
  *  - 4 scroll-choreographed manifesto beats culminating in "CURIOUS. ALWAYS."
  *  - Theme-matched palettes (Orchid/Magenta/Cream cinema in Light mode; Emberline Orange/Scarlet/Oxblood in Dark mode).
  */
-export function PinnedStatement({ onJumpTo }: PinnedStatementProps = {}) {
+export const PinnedStatement = memo(function PinnedStatement({
+  onJumpTo,
+}: PinnedStatementProps = {}) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const progressLineRef = useRef<HTMLDivElement | null>(null);
@@ -192,11 +194,22 @@ export function PinnedStatement({ onJumpTo }: PinnedStatementProps = {}) {
 
     const isDark = () => document.documentElement.classList.contains('dark');
 
-    const updateCanvasSize = () => {
+    let mobileLite = window.innerWidth < 768;
+    let trackScrollable = Math.max(track.offsetHeight - window.innerHeight, 1);
+
+    const updateCanvasSize = (force = false) => {
       if (isDisposed) return;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-      width = Math.max(1, window.innerWidth);
-      height = Math.max(1, window.innerHeight);
+      const nextW = Math.max(1, window.innerWidth);
+      const nextH = Math.max(1, window.innerHeight);
+      // Ignore small mobile browser URL-bar height oscillations during active scrolling
+      if (!force && mobileLite && nextW === width && Math.abs(nextH - height) < 96) {
+        return;
+      }
+      mobileLite = nextW < 768;
+      dpr = mobileLite ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+      width = nextW;
+      height = nextH;
+      trackScrollable = Math.max(track.offsetHeight - nextH, 1);
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       canvas.style.width = `${width}px`;
@@ -208,11 +221,12 @@ export function PinnedStatement({ onJumpTo }: PinnedStatementProps = {}) {
       if (resizeRafId) return;
       resizeRafId = window.requestAnimationFrame(() => {
         resizeRafId = 0;
-        updateCanvasSize();
+        updateCanvasSize(false);
       });
     };
 
     const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return;
       pointerTarget.x = clamp((e.clientX / (window.innerWidth || 1) - 0.5) * 2, -1, 1);
       pointerTarget.y = clamp((e.clientY / (window.innerHeight || 1) - 0.5) * 2, -1, 1);
     };
@@ -238,10 +252,9 @@ export function PinnedStatement({ onJumpTo }: PinnedStatementProps = {}) {
     const renderFrame = (dt: number) => {
       const dark = isDark();
 
-      // Track live scroll progress across the 540vh pinned tunnel
+      // Track live scroll progress across the pinned tunnel (uses cached trackScrollable to avoid layout thrash)
       const rect = track.getBoundingClientRect();
-      const scrollable = Math.max(track.offsetHeight - window.innerHeight, 1);
-      const targetP = clamp(-rect.top / scrollable, 0, 1);
+      const targetP = clamp(-rect.top / trackScrollable, 0, 1);
 
       const k = 1 - Math.exp(-dt * 11);
       lastSmoothP = smoothP;
@@ -301,7 +314,8 @@ export function PinnedStatement({ onJumpTo }: PinnedStatementProps = {}) {
       // 2. Render radial hyperspace warp streaks rushing past camera
       const densityMask =
         0.34 + smoothstep(0.0, 0.2, smoothP) * 0.44 + smoothstep(0.45, 0.72, smoothP) * 0.22;
-      const activeStreaks = Math.floor(STREAK_COUNT * clamp(densityMask, 0.3, 1));
+      const maxStreaks = mobileLite ? 110 : STREAK_COUNT;
+      const activeStreaks = Math.floor(maxStreaks * clamp(densityMask, 0.3, 1));
       const baseTail =
         0.045 +
         smoothstep(0.05, 0.65, smoothP) * 0.085 +
@@ -382,8 +396,10 @@ export function PinnedStatement({ onJumpTo }: PinnedStatementProps = {}) {
               ? `rgba(244, 236, 226, ${(ringAlpha * 0.72).toFixed(3)})`
               : `rgba(224, 0, 168, ${(ringAlpha * 0.92).toFixed(3)})`;
           ctx.lineWidth = 1.2 + depth * 2.4;
-          ctx.shadowColor = dark ? '#F46E10' : '#FF2DC8';
-          ctx.shadowBlur = 12 * depth;
+          if (!mobileLite) {
+            ctx.shadowColor = dark ? '#F46E10' : '#FF2DC8';
+            ctx.shadowBlur = 12 * depth;
+          }
           ctx.stroke();
           ctx.restore();
         }
@@ -437,8 +453,10 @@ export function PinnedStatement({ onJumpTo }: PinnedStatementProps = {}) {
           ? `rgba(244, 110, 16, ${blastAlpha.toFixed(3)})`
           : `rgba(255, 45, 200, ${blastAlpha.toFixed(3)})`;
         ctx.lineWidth = (1 - impactProgress) * 6 + 1;
-        ctx.shadowColor = dark ? '#F46E10' : '#FF2DC8';
-        ctx.shadowBlur = 22 * (1 - impactProgress);
+        if (!mobileLite) {
+          ctx.shadowColor = dark ? '#F46E10' : '#FF2DC8';
+          ctx.shadowBlur = 22 * (1 - impactProgress);
+        }
         ctx.stroke();
 
         // Crisp trailing white echo ring
@@ -778,7 +796,7 @@ export function PinnedStatement({ onJumpTo }: PinnedStatementProps = {}) {
     );
     io.observe(track);
 
-    updateCanvasSize();
+    updateCanvasSize(true);
     // Draw one initial frame right away so entry never flashes empty
     renderFrame(0.016);
 
@@ -859,9 +877,9 @@ export function PinnedStatement({ onJumpTo }: PinnedStatementProps = {}) {
       ref={trackRef}
       data-immersive-dark="true"
       aria-label="Immersive warp journey"
-      className="relative h-[540vh] w-full scroll-mt-0 bg-[#0B090C] dark:bg-[#050404]"
+      className="relative h-[380vh] w-full scroll-mt-0 bg-[#0B090C] dark:bg-[#050404] md:h-[540vh]"
     >
-      <div className="sticky top-0 h-screen w-full overflow-hidden">
+      <div className="sticky top-0 h-[100dvh] w-full overflow-hidden">
         {/* Live 60fps full-bleed hyperspace warp + concentric archery rings canvas */}
         <canvas
           ref={canvasRef}
@@ -943,7 +961,7 @@ export function PinnedStatement({ onJumpTo }: PinnedStatementProps = {}) {
           {/* Radiant center flare popping at the exact split instant */}
           <div
             ref={impactFlashRef}
-            className="absolute top-1/2 left-1/2 h-64 w-64 rounded-full bg-[radial-gradient(circle,rgba(255,255,255,0.95)_0%,rgba(224,0,168,0.65)_34%,transparent_72%)] blur-xl will-change-[transform,opacity] dark:bg-[radial-gradient(circle,rgba(255,255,255,0.95)_0%,rgba(244,110,16,0.72)_34%,rgba(224,10,10,0.32)_54%,transparent_72%)]"
+            className="absolute top-1/2 left-1/2 h-64 w-64 rounded-full bg-[radial-gradient(circle,rgba(255,255,255,0.95)_0%,rgba(224,0,168,0.65)_34%,transparent_72%)] will-change-[transform,opacity] dark:bg-[radial-gradient(circle,rgba(255,255,255,0.95)_0%,rgba(244,110,16,0.72)_34%,rgba(224,10,10,0.32)_54%,transparent_72%)] md:blur-xl"
             style={{ opacity: 0, transform: 'translate(-50%, -50%) scale(0.3)' }}
           />
 
@@ -953,7 +971,7 @@ export function PinnedStatement({ onJumpTo }: PinnedStatementProps = {}) {
             className="absolute top-1/2 left-1/2 h-[220px] w-14 will-change-[transform,opacity] md:h-[260px]"
             style={{ transform: 'translate3d(-50%, calc(-50% - 46vh), 0)' }}
           >
-            <svg viewBox="0 0 56 260" className="h-full w-full drop-shadow-[0_0_16px_rgba(224,0,168,0.55)] dark:drop-shadow-[0_0_18px_rgba(244,110,16,0.65)]" fill="none">
+            <svg viewBox="0 0 56 260" className="h-full w-full md:drop-shadow-[0_0_16px_rgba(224,0,168,0.55)] md:dark:drop-shadow-[0_0_18px_rgba(244,110,16,0.65)]" fill="none">
               {/* Fletching vanes */}
               <path
                 d="M28 42L10 14M28 42L46 14M28 62L14 38M28 62L42 38"
@@ -995,7 +1013,7 @@ export function PinnedStatement({ onJumpTo }: PinnedStatementProps = {}) {
             className="absolute top-1/2 left-1/2 h-[220px] w-14 will-change-[transform,opacity] md:h-[260px]"
             style={{ opacity: 0, transform: 'translate3d(-50%, -50%, 0)' }}
           >
-            <svg viewBox="0 0 56 260" className="h-full w-full drop-shadow-[0_0_16px_rgba(224,0,168,0.65)] dark:drop-shadow-[0_0_18px_rgba(244,110,16,0.75)]" fill="none">
+            <svg viewBox="0 0 56 260" className="h-full w-full md:drop-shadow-[0_0_16px_rgba(224,0,168,0.65)] md:dark:drop-shadow-[0_0_18px_rgba(244,110,16,0.75)]" fill="none">
               <defs>
                 <clipPath id="arrow-split-left">
                   <rect x="0" y="0" width="28" height="260" />
@@ -1040,7 +1058,7 @@ export function PinnedStatement({ onJumpTo }: PinnedStatementProps = {}) {
             className="absolute top-1/2 left-1/2 h-[220px] w-14 will-change-[transform,opacity] md:h-[260px]"
             style={{ opacity: 0, transform: 'translate3d(-50%, -50%, 0)' }}
           >
-            <svg viewBox="0 0 56 260" className="h-full w-full drop-shadow-[0_0_16px_rgba(224,0,168,0.65)] dark:drop-shadow-[0_0_18px_rgba(244,110,16,0.75)]" fill="none">
+            <svg viewBox="0 0 56 260" className="h-full w-full md:drop-shadow-[0_0_16px_rgba(224,0,168,0.65)] md:dark:drop-shadow-[0_0_18px_rgba(244,110,16,0.75)]" fill="none">
               <defs>
                 <clipPath id="arrow-split-right">
                   <rect x="28" y="0" width="28" height="260" />
@@ -1158,12 +1176,12 @@ export function PinnedStatement({ onJumpTo }: PinnedStatementProps = {}) {
             {CORRIDOR_NOTES.map((note, idx) => {
               const posClass =
                 note.quadrant === 'top-right'
-                  ? 'top-[19%] right-6 text-right md:top-[21%] md:right-14 lg:right-20 xl:right-24'
+                  ? 'top-[13%] right-5 text-right md:top-[21%] md:right-14 lg:right-20 xl:right-24'
                   : note.quadrant === 'mid-left'
-                    ? 'top-[40%] left-6 text-left md:top-[42%] md:left-14 lg:left-20 xl:left-24'
+                    ? 'top-[32%] left-5 text-left md:top-[42%] md:left-14 lg:left-20 xl:left-24'
                     : note.quadrant === 'bottom-left'
-                      ? 'bottom-[20%] left-6 text-left md:bottom-[22%] md:left-24 lg:left-40 xl:left-52'
-                      : 'top-[57%] right-6 text-right md:top-[56%] md:right-14 lg:right-24 xl:right-32';
+                      ? 'bottom-[13%] left-5 text-left md:bottom-[22%] md:left-24 lg:left-40 xl:left-52'
+                      : 'top-[52%] right-5 text-right md:top-[56%] md:right-14 lg:right-24 xl:right-32';
 
               return (
                 <div
@@ -1172,15 +1190,15 @@ export function PinnedStatement({ onJumpTo }: PinnedStatementProps = {}) {
                     noteRefs.current[idx] = el;
                   }}
                   style={{ opacity: 0 }}
-                  className={`absolute max-w-[260px] will-change-[transform,opacity] sm:max-w-[320px] xl:max-w-[360px] ${posClass}`}
+                  className={`absolute max-w-[235px] will-change-[transform,opacity] sm:max-w-[320px] xl:max-w-[360px] ${posClass}`}
                 >
                   <p className="font-mono text-[10px] uppercase tracking-[0.11em] text-[#FF2DC8] drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)] dark:text-[#FF8547] md:text-[11px]">
                     {note.eyebrow}
                   </p>
-                  <p className="mt-1.5 font-display text-lg font-semibold leading-snug tracking-[-0.02em] text-white drop-shadow-[0_4px_18px_rgba(0,0,0,0.95)] sm:text-xl md:text-2xl">
+                  <p className="mt-1 font-display text-base font-semibold leading-snug tracking-[-0.02em] text-white drop-shadow-[0_4px_18px_rgba(0,0,0,0.95)] sm:mt-1.5 sm:text-xl md:text-2xl">
                     {note.headline}
                   </p>
-                  <p className="mt-1.5 font-mono text-[10px] leading-relaxed text-white/65 drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)] sm:text-[11px]">
+                  <p className="mt-1 font-mono text-[10px] leading-relaxed text-white/65 drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)] sm:mt-1.5 sm:text-[11px]">
                     {note.detail}
                   </p>
                 </div>
@@ -1264,4 +1282,4 @@ export function PinnedStatement({ onJumpTo }: PinnedStatementProps = {}) {
       </div>
     </section>
   );
-}
+});

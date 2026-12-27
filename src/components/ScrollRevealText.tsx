@@ -96,7 +96,9 @@ export function ScrollRevealText({
               transform: visible ? 'translate3d(0, 0, 0)' : 'translate3d(0, 110%, 0)',
               opacity: visible ? 1 : 0,
             }}
-            className={`inline-block transition-[transform,opacity] duration-[780ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${wordClassName}`}
+            className={`inline-block transition-[transform,opacity] duration-[520ms] ease-[cubic-bezier(0.22,1,0.36,1)] md:duration-[780ms] ${
+              visible ? '' : 'will-change-transform'
+            } ${wordClassName}`}
           >
             {word}
           </span>

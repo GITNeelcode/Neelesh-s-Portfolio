@@ -39,7 +39,8 @@ export function AboutInteractiveBackdrop({ hostRef }: AboutInteractiveBackdropPr
     if (!ctx) return;
 
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduced) return;
+    const isMobile = window.matchMedia('(max-width: 767px)').matches;
+    if (reduced || isMobile) return;
 
     let width = 0;
     let height = 0;
@@ -288,10 +289,19 @@ export function AboutInteractiveBackdrop({ hostRef }: AboutInteractiveBackdropPr
       wake();
     };
 
+    let dirtyTheme = false;
+
     const io = new IntersectionObserver(
       (entries) => {
         inView = entries[0]?.isIntersecting ?? false;
-        if (inView) wake();
+        if (inView) {
+          if (dirtyTheme) {
+            dirtyTheme = false;
+            draw();
+          } else {
+            wake();
+          }
+        }
       },
       { threshold: 0 }
     );
@@ -316,7 +326,11 @@ export function AboutInteractiveBackdrop({ hostRef }: AboutInteractiveBackdropPr
     host.addEventListener('click', onClick, { passive: true });
 
     const themeObserver = new MutationObserver(() => {
-      draw();
+      if (inView) {
+        wake();
+      } else {
+        dirtyTheme = true;
+      }
     });
     themeObserver.observe(document.documentElement, {
       attributes: true,

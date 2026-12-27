@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { memo, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { ArrowUpRight, ChevronDown, Expand } from 'lucide-react';
 import {
   ABOUT_LENSES,
@@ -50,7 +50,8 @@ function InteractivePortraitCard({
 
   useEffect(() => {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduced || errored) {
+    const isMobile = window.innerWidth < 768;
+    if (reduced || isMobile || errored) {
       if (mediaRef.current) mediaRef.current.style.transform = '';
       return;
     }
@@ -138,7 +139,7 @@ function InteractivePortraitCard({
             }
           }}
           style={{ transformStyle: 'preserve-3d' }}
-          className="dotted-frame group relative aspect-[4/5] w-full cursor-pointer overflow-hidden rounded-2xl border border-black/12 bg-[#ECE2D6] shadow-[0_24px_60px_-28px_rgba(11,10,12,0.28)] transition-[transform,border-color,box-shadow] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform hover:border-[#E000A8]/55 hover:shadow-[0_32px_70px_-26px_rgba(224,0,168,0.22)] dark:border-white/12 dark:bg-[#140F0E] dark:shadow-[0_28px_70px_-30px_rgba(0,0,0,0.85)] dark:hover:border-[#F46E10]/55 dark:hover:shadow-[0_32px_70px_-28px_rgba(244,110,16,0.16)]"
+          className="dotted-frame group relative aspect-[4/5] w-full cursor-pointer overflow-hidden rounded-2xl border border-black/12 bg-[#ECE2D6] shadow-[0_24px_60px_-28px_rgba(11,10,12,0.28)] transition-[transform,border-color,box-shadow] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] md:will-change-transform hover:border-[#E000A8]/55 hover:shadow-[0_32px_70px_-26px_rgba(224,0,168,0.22)] dark:border-white/12 dark:bg-[#140F0E] dark:shadow-[0_28px_70px_-30px_rgba(0,0,0,0.85)] dark:hover:border-[#F46E10]/55 dark:hover:shadow-[0_32px_70px_-28px_rgba(244,110,16,0.16)]"
         >
           {errored ? (
             <div className="flex h-full w-full flex-col items-center justify-center p-6 text-center">
@@ -154,9 +155,10 @@ function InteractivePortraitCard({
                 alt={photo.alt}
                 referrerPolicy="no-referrer"
                 loading="lazy"
+                decoding="async"
                 onError={() => setErrored(true)}
                 style={photo.objectPosition ? { objectPosition: photo.objectPosition } : undefined}
-                className="h-full w-full object-cover will-change-transform"
+                className="h-full w-full object-cover md:will-change-transform"
               />
 
               {/* Subtle bottom vignette strictly for legibility of expand hint on hover */}
@@ -169,14 +171,14 @@ function InteractivePortraitCard({
               <div
                 ref={glareRef}
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 opacity-0 mix-blend-soft-light transition-opacity duration-300"
+                className="pointer-events-none absolute inset-0 hidden opacity-0 mix-blend-soft-light transition-opacity duration-300 md:block"
               />
 
               <div className="pointer-events-none absolute inset-x-4 bottom-4 flex items-center justify-between text-white opacity-0 transition-[opacity,transform] duration-300 group-hover:translate-y-0 group-hover:opacity-100 translate-y-1.5">
                 <span className="font-mono text-[11px] tracking-wide">
                   Tap to view full frame
                 </span>
-                <span className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/25 bg-black/45 backdrop-blur-md">
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/25 bg-black/55 md:bg-black/45 md:backdrop-blur-md">
                   <Expand className="h-3.5 w-3.5" />
                 </span>
               </div>
@@ -247,7 +249,7 @@ function MagneticTarget({
 
 const EXPLORING_CATEGORIES = ['All', ...EXPLORING_GROUPS.map((g) => g.group)];
 
-export function AboutSection({
+export const AboutSection = memo(function AboutSection({
   projects = PROJECTS,
   onOpenProject,
   onOpenLightbox,
@@ -368,7 +370,7 @@ export function AboutSection({
 
   useEffect(() => {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduced) return;
+    if (reduced || window.innerWidth < 768) return;
 
     let rafId = 0;
 
@@ -397,9 +399,15 @@ export function AboutSection({
       const scale = 1 - enterInv * 0.036 - exitEase * 0.048;
 
       inner.style.transformOrigin = exitEase > 0.01 ? 'center bottom' : 'center top';
-      inner.style.transform = `perspective(1550px) translate3d(0, ${y.toFixed(
-        2
-      )}px, ${z.toFixed(1)}px) rotateX(${rotX.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
+      if (window.innerWidth < 768) {
+        inner.style.transform = `translate3d(0, ${(enterInv * 20 - exitEase * 12).toFixed(
+          2
+        )}px, 0) scale(${(1 - enterInv * 0.02 - exitEase * 0.02).toFixed(4)})`;
+      } else {
+        inner.style.transform = `perspective(1550px) translate3d(0, ${y.toFixed(
+          2
+        )}px, ${z.toFixed(1)}px) rotateX(${rotX.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
+      }
 
       if (aboutVeilRef.current) {
         aboutVeilRef.current.style.opacity = (exitEase * 0.28).toFixed(3);
@@ -425,7 +433,7 @@ export function AboutSection({
     <section
       id="about"
       ref={aboutSectionRef}
-      className="relative z-10 scroll-mt-24 overflow-hidden rounded-t-[28px] border-t border-black/[0.08] bg-[#FFFBF6]/56 shadow-[0_-24px_70px_-24px_rgba(11,10,12,0.08)] backdrop-blur-md transition-colors duration-300 dark:border-white/[0.12] dark:bg-[#1C1413]/48 dark:shadow-[0_-28px_80px_-20px_rgba(0,0,0,0.52)] md:rounded-t-[44px]"
+      className="relative z-10 scroll-mt-24 overflow-hidden rounded-t-[28px] border-t border-black/[0.08] bg-[#FFFBF6]/94 shadow-[0_-24px_70px_-24px_rgba(11,10,12,0.08)] transition-colors duration-300 dark:border-white/[0.12] dark:bg-[#1C1413]/94 dark:shadow-[0_-28px_80px_-20px_rgba(0,0,0,0.52)] md:rounded-t-[44px] md:bg-[#FFFBF6]/56 md:backdrop-blur-md md:dark:bg-[#1C1413]/48"
     >
       <AboutInteractiveBackdrop hostRef={aboutSectionRef} />
 
@@ -433,12 +441,12 @@ export function AboutSection({
         ref={aboutVeilRef}
         aria-hidden="true"
         style={{ opacity: 0 }}
-        className="pointer-events-none absolute inset-0 z-20 rounded-t-[28px] bg-[#0B0A0C]/45 transition-opacity duration-75 dark:bg-black/70 md:rounded-t-[44px]"
+        className="pointer-events-none absolute inset-0 z-20 rounded-t-[28px] bg-[#0B0A0C]/45 dark:bg-black/70 md:rounded-t-[44px]"
       />
 
       <div
         ref={aboutSheetInnerRef}
-        className="relative z-10 mx-auto max-w-[1840px] origin-top px-6 py-24 will-change-transform md:px-10 md:py-32 lg:px-14 xl:px-20 2xl:px-24"
+        className="relative z-10 mx-auto max-w-[1840px] origin-top px-6 py-24 md:px-10 md:py-32 md:will-change-transform lg:px-14 xl:px-20 2xl:px-24"
       >
         {/* Top Interactive Split: Kinetic Headline + Lenses + Interactive Portrait */}
         <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-14 xl:gap-16">
@@ -609,7 +617,7 @@ export function AboutSection({
       {/* Seamless Editorial Marquee Ribbon (pauses softly on hover) */}
       <div
         aria-hidden="true"
-        className="marquee-wrap relative z-10 overflow-hidden border-y border-black/[0.08] bg-[#FFFBF6]/40 py-4 backdrop-blur-sm dark:border-white/10 dark:bg-[#150F0E]/40"
+        className="marquee-wrap relative z-10 overflow-hidden border-y border-black/[0.08] bg-[#FFFBF6]/85 py-4 dark:border-white/10 dark:bg-[#150F0E]/85 md:bg-[#FFFBF6]/40 md:backdrop-blur-sm md:dark:bg-[#150F0E]/40"
       >
         <div className="marquee-track items-center gap-10">
           {[...MARQUEE_ITEMS, ...MARQUEE_ITEMS].map((phrase, idx) => (
@@ -1006,4 +1014,4 @@ export function AboutSection({
       </div>
     </section>
   );
-}
+});

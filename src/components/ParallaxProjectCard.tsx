@@ -32,7 +32,7 @@ export function ParallaxProjectCard({
 
   useEffect(() => {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduced) return;
+    if (reduced || window.innerWidth < 768) return;
 
     let rafId = 0;
     const dir = orderIndex % 2 === 0 ? -1 : 1;
@@ -71,11 +71,18 @@ export function ParallaxProjectCard({
       const cardShift = (1 - eased) * 32;
       const cardOpacity = 0.28 + eased * 0.72;
 
-      card.style.transform = `translate3d(${xShift.toFixed(2)}px, ${cardShift.toFixed(
-        2
-      )}px, ${zShift.toFixed(1)}px) rotateX(${rotateX.toFixed(2)}deg) rotateZ(${rotateZ.toFixed(
-        2
-      )}deg) scale(${cardScale.toFixed(4)})`;
+      if (window.innerWidth < 768) {
+        card.style.transform = `translate3d(0, ${cardShift.toFixed(2)}px, 0) scale(${(
+          0.96 +
+          eased * 0.04
+        ).toFixed(4)})`;
+      } else {
+        card.style.transform = `translate3d(${xShift.toFixed(2)}px, ${cardShift.toFixed(
+          2
+        )}px, ${zShift.toFixed(1)}px) rotateX(${rotateX.toFixed(2)}deg) rotateZ(${rotateZ.toFixed(
+          2
+        )}deg) scale(${cardScale.toFixed(4)})`;
+      }
       card.style.opacity = cardOpacity.toFixed(3);
     };
 
@@ -112,12 +119,12 @@ export function ParallaxProjectCard({
           }
         }}
         style={{ transformOrigin: 'center bottom', transformStyle: 'preserve-3d' }}
-        className="dotted-frame group cursor-pointer rounded-xl p-1 will-change-transform"
+        className="dotted-frame group cursor-pointer rounded-xl p-1 md:will-change-transform"
       >
         <div
           className={`relative ${aspectClass} w-full overflow-hidden rounded-xl border border-black/10 bg-[#ECE2D6] dark:border-white/10 dark:bg-[#140F0E]`}
         >
-          <div ref={mediaRef} className="h-full w-full will-change-transform">
+          <div ref={mediaRef} className="h-full w-full md:will-change-transform">
             <ProjectArtwork project={project} />
           </div>
         </div>

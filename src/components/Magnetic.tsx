@@ -32,7 +32,7 @@ export function Magnetic({ children, className = '', strength = 0.24 }: Magnetic
       ref={ref}
       onPointerMove={handleMove}
       onPointerLeave={handleLeave}
-      className={`inline-block transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform ${className}`}
+      className={`inline-block transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] md:will-change-transform ${className}`}
     >
       {children}
     </div>

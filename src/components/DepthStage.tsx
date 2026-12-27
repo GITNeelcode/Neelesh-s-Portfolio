@@ -30,7 +30,7 @@ export function DepthStage({
 
   useEffect(() => {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduced) return;
+    if (reduced || window.innerWidth < 768) return;
 
     let rafId = 0;
 
@@ -63,9 +63,15 @@ export function DepthStage({
 
       const origin = exitEase > 0.01 ? 'center bottom' : 'center top';
       inner.style.transformOrigin = origin;
-      inner.style.transform = `perspective(1550px) translate3d(0, ${yShift.toFixed(
-        2
-      )}px, ${zShift.toFixed(1)}px) rotateX(${rotX.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
+      if (window.innerWidth < 768) {
+        inner.style.transform = `translate3d(0, ${(enterInv * 20 - exitEase * 14).toFixed(
+          2
+        )}px, 0) scale(${(1 - enterInv * 0.02 - exitEase * 0.025).toFixed(4)})`;
+      } else {
+        inner.style.transform = `perspective(1550px) translate3d(0, ${yShift.toFixed(
+          2
+        )}px, ${zShift.toFixed(1)}px) rotateX(${rotX.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
+      }
 
       if (veilRef.current) {
         const veilOpacity = exitEase * (darkExitVeil ? 0.56 : 0.24);
@@ -91,14 +97,14 @@ export function DepthStage({
 
   return (
     <div ref={outerRef} className={`relative ${className}`}>
-      <div ref={innerRef} className="will-change-transform">
+      <div ref={innerRef} className="md:will-change-transform">
         {children}
       </div>
       <div
         ref={veilRef}
         aria-hidden="true"
         style={{ opacity: 0 }}
-        className={`pointer-events-none absolute inset-0 z-20 transition-opacity duration-75 ${
+        className={`pointer-events-none absolute inset-0 z-20 ${
           darkExitVeil
             ? 'bg-gradient-to-b from-transparent via-[#0B090C]/65 to-[#0B090C] dark:via-[#050404]/70 dark:to-[#050404]'
             : 'bg-black/45 dark:bg-black/70'

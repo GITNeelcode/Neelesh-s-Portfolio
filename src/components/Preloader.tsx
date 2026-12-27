@@ -80,6 +80,34 @@ export function Preloader({ onComplete }: PreloaderProps) {
     let width = window.innerWidth || 1;
     let height = window.innerHeight || 1;
     let maxRadius = Math.hypot(width, height) * 0.56;
+    const bgCache = document.createElement('canvas');
+    const bgCtx = bgCache.getContext('2d');
+
+    const paintBackdropCache = () => {
+      if (!bgCtx) return;
+      const dark = document.documentElement.classList.contains('dark');
+      bgCache.width = width;
+      bgCache.height = height;
+      const cx = width * 0.5;
+      const cy = height * 0.5;
+      const glowR = Math.min(width, height) * 0.52;
+
+      bgCtx.fillStyle = dark ? '#0A0808' : '#F4ECE2';
+      bgCtx.fillRect(0, 0, width, height);
+
+      const glow = bgCtx.createRadialGradient(cx, cy, 0, cx, cy, glowR);
+      if (dark) {
+        glow.addColorStop(0, 'rgba(244, 110, 16, 0.16)');
+        glow.addColorStop(0.45, 'rgba(224, 10, 10, 0.08)');
+        glow.addColorStop(1, 'rgba(10, 8, 8, 0)');
+      } else {
+        glow.addColorStop(0, 'rgba(224, 0, 168, 0.12)');
+        glow.addColorStop(0.6, 'rgba(184, 0, 136, 0.04)');
+        glow.addColorStop(1, 'rgba(244, 236, 226, 0)');
+      }
+      bgCtx.fillStyle = glow;
+      bgCtx.fillRect(0, 0, width, height);
+    };
 
     const resizeCanvas = () => {
       if (!canvas || !ctx) return;
@@ -92,6 +120,7 @@ export function Preloader({ onComplete }: PreloaderProps) {
       canvas.height = height;
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
+      paintBackdropCache();
     };
 
     const drawIris = (radius: number, ringAlpha: number, ringWidth: number) => {
@@ -99,28 +128,10 @@ export function Preloader({ onComplete }: PreloaderProps) {
       const dark = document.documentElement.classList.contains('dark');
       const cx = width * 0.5;
       const cy = height * 0.5;
-      const glowR = Math.min(width, height) * 0.52;
 
       ctx.globalCompositeOperation = 'source-over';
       ctx.clearRect(0, 0, width, height);
-
-      // Solid theme-matched backdrop
-      ctx.fillStyle = dark ? '#0A0808' : '#F4ECE2';
-      ctx.fillRect(0, 0, width, height);
-
-      // Subtle atmospheric center glow matching the theme palette
-      const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, glowR);
-      if (dark) {
-        glow.addColorStop(0, 'rgba(244, 110, 16, 0.16)');
-        glow.addColorStop(0.45, 'rgba(224, 10, 10, 0.08)');
-        glow.addColorStop(1, 'rgba(10, 8, 8, 0)');
-      } else {
-        glow.addColorStop(0, 'rgba(224, 0, 168, 0.12)');
-        glow.addColorStop(0.6, 'rgba(184, 0, 136, 0.04)');
-        glow.addColorStop(1, 'rgba(244, 236, 226, 0)');
-      }
-      ctx.fillStyle = glow;
-      ctx.fillRect(0, 0, width, height);
+      ctx.drawImage(bgCache, 0, 0);
 
       if (radius > 0.5) {
         // Punch expanding circular iris straight into the Hero
@@ -147,9 +158,10 @@ export function Preloader({ onComplete }: PreloaderProps) {
     resizeCanvas();
     drawIris(0, 0, 0);
 
-    const drawDuration = 1480; // Rings draw + sweep closes + crosshair settles onto 10
-    const lockHold = 300; // Crisp beat admiring the 10-ring lock & name
-    const releaseDuration = 720; // Expanding circular iris reveal straight into Hero
+    const isMobile = window.innerWidth < 768;
+    const drawDuration = isMobile ? 980 : 1480; // Rings draw + sweep closes + crosshair settles onto 10
+    const lockHold = isMobile ? 160 : 300; // Crisp beat admiring the 10-ring lock & name
+    const releaseDuration = isMobile ? 480 : 720; // Expanding circular iris reveal straight into Hero
     const ringCircumferences = [
       2 * Math.PI * 104,
       2 * Math.PI * 76,
@@ -173,6 +185,7 @@ export function Preloader({ onComplete }: PreloaderProps) {
     };
 
     const handleThemeChange = () => {
+      paintBackdropCache();
       if (!releasingRef.current) {
         drawIris(0, 0, 0);
       }

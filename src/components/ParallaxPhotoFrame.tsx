@@ -44,7 +44,7 @@ export function ParallaxPhotoFrame({
 
   useEffect(() => {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduced || errored) {
+    if (reduced || window.innerWidth < 768 || errored) {
       if (mediaRef.current) {
         mediaRef.current.style.transform = '';
       }
@@ -143,17 +143,18 @@ export function ParallaxPhotoFrame({
               alt={photo.alt}
               referrerPolicy="no-referrer"
               loading="lazy"
+              decoding="async"
               onError={() => setErrored(true)}
               style={photo.objectPosition ? { objectPosition: photo.objectPosition } : undefined}
               className={`h-full w-full object-cover ${
                 photo.objectPosition ? '' : objectPosition
-              } transition-[filter] duration-300 will-change-transform`}
+              } transition-[filter] duration-300 md:will-change-transform`}
             />
 
             {interactive && (
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute right-3 bottom-3 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/25 bg-black/55 text-white opacity-0 backdrop-blur-md transition-[opacity,transform] duration-200 group-hover:scale-105 group-hover:opacity-100 group-focus-visible:opacity-100"
+                className="pointer-events-none absolute right-3 bottom-3 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/25 bg-black/65 text-white opacity-0 transition-[opacity,transform] duration-200 group-hover:scale-105 group-hover:opacity-100 group-focus-visible:opacity-100 md:bg-black/55 md:backdrop-blur-md"
               >
                 <Expand className="h-3.5 w-3.5" />
               </span>

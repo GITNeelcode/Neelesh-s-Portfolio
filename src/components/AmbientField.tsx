@@ -16,28 +16,36 @@ export function AmbientField({ isDark, contained = false, paused = false }: Ambi
   const pausedRef = useRef(paused);
   const drawRef = useRef<((time: number) => void) | null>(null);
   const startRef = useRef<(() => void) | null>(null);
+  const isTouchMobile =
+    typeof window !== 'undefined' &&
+    Boolean(window.matchMedia) &&
+    window.matchMedia('(pointer: coarse)').matches &&
+    window.innerWidth < 1024;
 
   useEffect(() => {
+    if (isTouchMobile) return;
     darkRef.current = isDark;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || pausedRef.current) {
       drawRef.current?.(0);
     }
-  }, [isDark]);
+  }, [isDark, isTouchMobile]);
 
   useEffect(() => {
     pausedRef.current = paused;
-    if (!paused) {
+    if (!paused && !isTouchMobile) {
       startRef.current?.();
     }
-  }, [paused]);
+  }, [paused, isTouchMobile]);
 
   useEffect(() => {
+    if (isTouchMobile) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const staticMode = reduced;
     const spacing = 42;
     const radius = 160;
     let width = 0;
@@ -96,7 +104,7 @@ export function AmbientField({ isDark, contained = false, paused = false }: Ambi
 
       const dark = darkRef.current;
       const baseColor = dark ? '243, 242, 238' : '11, 10, 12';
-      const baseAlpha = dark ? 0.11 : 0.11;
+      const baseAlpha = 0.11;
       const wavePhase = reduced ? 0 : time * 0.00055;
       const scrollParallax = reduced ? 0 : ((currentScroll * 0.28) % spacing + spacing) % spacing;
 
@@ -145,7 +153,7 @@ export function AmbientField({ isDark, contained = false, paused = false }: Ambi
         }
       }
 
-      if (!reduced && !document.hidden && !pausedRef.current) {
+      if (!staticMode && !document.hidden && !pausedRef.current) {
         rafId = window.requestAnimationFrame(draw);
       } else {
         rafId = 0;
@@ -153,13 +161,13 @@ export function AmbientField({ isDark, contained = false, paused = false }: Ambi
     };
 
     const startLoop = () => {
-      if (!reduced && !document.hidden && !pausedRef.current && !rafId) {
+      if (!staticMode && !document.hidden && !pausedRef.current && !rafId) {
         rafId = window.requestAnimationFrame(draw);
       }
     };
 
     const onVisibilityChange = () => {
-      if (reduced) return;
+      if (staticMode) return;
       if (document.hidden) {
         if (rafId) {
           window.cancelAnimationFrame(rafId);
@@ -181,7 +189,7 @@ export function AmbientField({ isDark, contained = false, paused = false }: Ambi
       resizeRafId = window.requestAnimationFrame(() => {
         resizeRafId = 0;
         resize();
-        if (reduced || pausedRef.current) draw(0);
+        if (staticMode || pausedRef.current) draw(0);
       });
     };
 
@@ -202,7 +210,23 @@ export function AmbientField({ isDark, contained = false, paused = false }: Ambi
       if (resizeRafId) window.cancelAnimationFrame(resizeRafId);
       if (rafId) window.cancelAnimationFrame(rafId);
     };
-  }, []);
+  }, [isTouchMobile]);
+
+  if (isTouchMobile) {
+    return (
+      <div
+        aria-hidden="true"
+        style={{
+          backgroundImage: isDark
+            ? 'radial-gradient(rgba(243, 242, 238, 0.13) 1px, transparent 1px)'
+            : 'radial-gradient(rgba(11, 10, 12, 0.13) 1px, transparent 1px)',
+          backgroundSize: '42px 42px',
+          backgroundPosition: 'center top',
+        }}
+        className={`pointer-events-none inset-0 z-0 opacity-90 ${contained ? 'absolute' : 'fixed'}`}
+      />
+    );
+  }
 
   return (
     <canvas
